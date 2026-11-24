@@ -493,25 +493,48 @@ class LLMService:
         """
         prompt_lower = prompt.lower()
         sys_lower = system_prompt.lower()
+        combined_lower = f"{sys_lower}\n{prompt_lower}"
 
-        # Greetings & General Conversational Queries
-        if any(kw in prompt_lower for kw in ["hi", "hello", "hey", "greetings", "good morning", "good evening"]):
+        # Internal agent work takes precedence over conversational text in its prompt.
+        if re.search(r"\bbudget(?:_agent| & financial analyst agent)\b", combined_lower):
+            return "Analyzed income and expenditure breakdown. Cash flow surplus and savings rate calculated accurately against obligations."
+        if re.search(r"\bgoal(?:_agent| & financial planning agent)\b", combined_lower):
+            return "Evaluated target goal timelines and required monthly savings against available cash surplus. Prioritization rules applied."
+        if re.search(r"\b(?:debt_risk_agent|risk_agent|debt & risk analysis agent)\b", combined_lower):
+            return "Calculated Debt-to-Income (DTI) ratio and emergency fund adequacy. Identified high-interest debt and safety cushion risks."
+        if re.search(r"\bresearch(?:_agent| & knowledge agent| & research & knowledge agent)\b|financial research & knowledge agent", combined_lower):
+            return "Retrieved relevant financial knowledge base benchmarks including 50/30/20 budgeting guidelines and Debt Avalanche methods."
+        if re.search(r"\brecommendation_agent\b|recommendation agent|synthesis & decision validation", combined_lower):
+            def field(label: str) -> str:
+                match = re.search(rf"(?im)^[-*]?\s*{re.escape(label)}:\s*(.+?)\s*$", prompt)
+                return match.group(1).strip() if match else ""
+
+            income = field("Monthly Income")
+            allocations = field("Reconciled Allocations")
+            health = field("Health Score")
+            balanced = field("Validation Balanced")
+            pieces = []
+            if income:
+                pieces.append(f"The plan is built around monthly income of {income}")
+            if allocations:
+                pieces.append(f"with reconciled allocations of {allocations}")
+            first = " ".join(pieces).strip() + "." if pieces else "The available analysis was synthesized into a financial plan."
+            second = f"The financial health score is {health}." if health else "Review the analyzed financial health and risk findings before changing allocations."
+            if balanced:
+                third = ("The allocations passed the available balance check; follow the proposed next steps and revisit the plan as circumstances change."
+                         if balanced.lower() == "true" else
+                         "The allocations did not pass the available balance check; resolve the difference before following the plan.")
+            else:
+                third = "Use the analyzed risks and next steps to guide the plan, and verify that allocations balance before implementation."
+            return f"{first} {second} {third}"
+
+        # Only standalone conversational greetings should reach these branches.
+        if re.search(r"(?i)^\s*(?:hi|hello|hey|greetings|good\s+morning|good\s+evening)(?=$|[\s,!.?])", prompt.strip()):
             return "Hi! I'm your FinAgent AI assistant. I can help you understand your finances, analyze spending, plan budgets, track goals, and explore ways to improve your financial health. What would you like to work on?"
         if "what can you do" in prompt_lower or "who are you" in prompt_lower:
             return "I can analyze your financial data, review spending, help build budgets, track savings goals, evaluate debt payoff strategies, run what-if simulations, and navigate application pages for you. How can I help today?"
-        if any(kw in prompt_lower for kw in ["thanks", "thank you"]):
+        if re.search(r"\b(?:thanks|thank you)\b", prompt_lower):
             return "You're very welcome! Let me know if you need anything else to optimize your financial goals."
-
-        if "budget_agent" in prompt_lower:
-            return "Analyzed income and expenditure breakdown. Cash flow surplus and savings rate calculated accurately against obligations."
-        elif "goal_agent" in prompt_lower:
-            return "Evaluated target goal timelines and required monthly savings against available cash surplus. Prioritization rules applied."
-        elif "risk_agent" in prompt_lower:
-            return "Calculated Debt-to-Income (DTI) ratio and emergency fund adequacy. Identified high-interest debt and safety cushion risks."
-        elif "research_agent" in prompt_lower:
-            return "Retrieved relevant financial knowledge base benchmarks including 50/30/20 budgeting guidelines and Debt Avalanche methods."
-        elif "recommendation_agent" in prompt_lower:
-            return "Synthesized validated findings into a prioritized, balanced monthly financial allocation plan reconciled against monthly income."
 
         return "I'm here to assist with your financial planning, budgeting, goal tracking, and what-if simulations. How can I help you today?"
 
